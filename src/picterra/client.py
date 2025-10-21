@@ -15,11 +15,8 @@ class APIError(Exception):
 
 
 def _poll_at_interval(fn, poll_interval):
-    # Just sleep for a short while at first
-    time.sleep(poll_interval * 0.1)
-    while True:
-        if fn():
-            break
+    """TODO: Implement this function"""
+    while not fn():
         time.sleep(poll_interval)
 
 
