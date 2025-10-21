@@ -45,6 +45,7 @@ class APIClient():
         self.sess.headers.update({'X-Api-Key': api_key})
 
     def _api_url(self, path):
+        """TODO: Implement this function"""
         return urljoin(self.base_url, path)
 
     def upload_raster(self, filename, name):
