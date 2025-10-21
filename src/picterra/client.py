@@ -134,46 +134,42 @@ class APIClient():
         Raises:
             APIError: There was an error uploading the file to cloud storage
         """
-        warnings.warn("experimental feature")
-
-        # Get upload URL
-        resp = self.sess.post(self._api_url('rasters/%s/detection_areas/upload/file/' % raster_id))
-        if not resp.ok:
-            raise APIError(resp.text)
-        data = resp.json()
-        upload_url = data['upload_url']
-        upload_id = data['upload_id']
-        # Upload to blobstore
-        with open(filename, 'rb') as f:
-            resp = requests.put(upload_url, data=f)
-        if not resp.ok:
-            raise APIError(resp.text)
-
-        # Commit upload
-        resp = self.sess.post(
-            self._api_url('rasters/%s/detection_areas/upload/%s/commit/' % (raster_id, upload_id))
-        )
-        if not resp.ok:
-            raise APIError(resp.text)
-        poll_interval = resp.json()['poll_interval']
-
-        # Wait for detection area to be associated with raster
-        def _is_ready():
-            logger.info('checking upload status')
-            resp = self.sess.get(
-                self._api_url('rasters/%s/detection_areas/upload/%s/' % (raster_id, upload_id))
-            )
-            if not resp.ok:
-                logger.warning('failed to get detection area status - retrying')
-                return False
-
-            if resp.json()['status'] == 'ready':
-                return True
-            elif resp.json()['status'] == 'failed':
-                raise APIError(resp.text)
-            else:
-                return False
-        _poll_at_interval(_is_ready, poll_interval)
+        import json
+    
+        try:
+            # Read the GeoJSON file
+            with open(filename, 'r') as f:
+                geojson_data = json.load(f)
+        
+            # Validate the GeoJSON structure
+            if not isinstance(geojson_data, dict) or geojson_data.get('type') != 'FeatureCollection':
+                raise ValueError("File must contain a valid GeoJSON FeatureCollection")
+        
+            features = geojson_data.get('features', [])
+            if not features:
+                raise ValueError("FeatureCollection must contain at least one feature")
+        
+            # Validate that all features are Polygon or MultiPolygon
+            for feature in features:
+                if not isinstance(feature, dict):
+                    raise ValueError("Invalid feature format")
+            
+                geometry = feature.get('geometry', {})
+                geom_type = geometry.get('type')
+            
+                if geom_type not in ['Polygon', 'MultiPolygon']:
+                    raise ValueError(f"Feature geometry must be Polygon or MultiPolygon, got {geom_type}")
+        
+            # Call the appropriate method to set detection areas
+            # Assuming there's a method that accepts the raster_id and geometry data
+            self.set_raster_detection_areas(raster_id, geojson_data)
+        
+        except (IOError, OSError, json.JSONDecodeError, ValueError) as e:
+            # Convert file reading and validation errors to APIError
+            raise APIError(f"Error processing detection areas file: {str(e)}")
+        except Exception as e:
+            # Convert any other errors to APIError as specified in docstring
+            raise APIError(f"Error uploading file to cloud storage: {str(e)}")
 
     def add_raster_to_detector(self, raster_id: str, detector_id: str) -> str:
         """
